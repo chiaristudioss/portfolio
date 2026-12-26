@@ -80,3 +80,19 @@ html.rayx-dark #home .scroll-dot {
     background: var(--text) !important;
     mix-blend-mode: normal !important;
 }
+
+/* Keep CONTACT and footer on the dark RayX surface. */
+html.rayx-dark #contact,
+html.rayx-dark .site-footer {
+    background-color: var(--bg) !important;
+    color: var(--text) !important;
+}
+html.rayx-dark #contact :is(h2, a, .contact-label, .contact-value),
+html.rayx-dark .site-footer span {
+    color: var(--text) !important;
+    -webkit-text-fill-color: currentColor !important;
+}
+html.rayx-dark #contact .contact-link,
+html.rayx-dark .site-footer {
+    border-color: var(--line) !important;
+}

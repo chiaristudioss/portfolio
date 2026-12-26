@@ -1,0 +1,61 @@
+name: Notify search engines of the new portfolio address
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/indexnow-new-address.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify published sitemap and submit URLs
+        env:
+          SITE_BASE: https://chiaristudio.github.io/
+          INDEXNOW_KEY: 2bd6f374b8fbe1b4b574f669f524e7d0
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          import xml.etree.ElementTree as ET
+          from urllib.parse import urlsplit
+
+          base = os.environ["SITE_BASE"]
+          key = os.environ["INDEXNOW_KEY"]
+          host = urlsplit(base).hostname
+          key_url = base + key + ".txt"
+          ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+
+          def get(url):
+              request = urllib.request.Request(url, headers={"User-Agent": "ChiariStudio-IndexNow/1.0"})
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  return response.read()
+
+          for attempt in range(24):
+              try:
+                  if get(key_url).decode("utf-8").strip() != key:
+                      raise ValueError("Published key not yet correct")
+                  root = ET.fromstring(get(base + "sitemap.xml"))
+                  urls = [e.text.strip() for e in root.findall("s:url/s:loc", ns) if e.text]
+                  if not urls or base not in urls or any(not u.startswith(base) or urlsplit(u).hostname != host for u in urls):
+                      raise ValueError("Invalid sitemap URLs")
+                  break
+              except (OSError, ValueError, ET.ParseError) as error:
+                  print(f"Waiting for GitHub Pages ({attempt+1}/24): {error}", flush=True)
+                  time.sleep(10)
+          else:
+              raise SystemExit("Deployment not ready; rerun this workflow after Pages publishes")
+
+          payload = json.dumps({"host": host, "key": key, "keyLocation": key_url, "urlList": urls}).encode()
+          request = urllib.request.Request("https://api.indexnow.org/indexnow", data=payload,
+                                          headers={"Content-Type": "application/json; charset=utf-8",
+                                                   "User-Agent": "ChiariStudio-IndexNow/1.0"})
+          with urllib.request.urlopen(request, timeout=30) as response:
+              if response.status not in (200, 202):
+                  raise SystemExit(f"Unexpected IndexNow response: HTTP {response.status}")
+              print(f"IndexNow accepted {len(urls)} URLs: HTTP {response.status}")
+          PY
